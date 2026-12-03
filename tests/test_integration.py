@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import settle, wait_until
 
 from ami.flowchart.library.common import SourceNode
 
@@ -52,7 +53,7 @@ async def test_create_in_gui_save_execute_on_backend(qtbot, flowchart, start_ami
     cspad_out().connectTo(roi_in())
 
     # Wait for connection to register
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: len(fc._graph.edges()) == 1)
 
     # Verify graph was created
     assert len(fc._graph.edges()) == 1
@@ -75,7 +76,7 @@ async def test_create_in_gui_save_execute_on_backend(qtbot, flowchart, start_ami
 
     # Step 3: Apply graph to backend (submits graph operations)
     await widget.applyClicked()
-    await asyncio.sleep(0.2)  # Let apply complete
+    await settle()  # Let apply complete
 
     # Step 4: Register Roi2D output for viewing on backend
     # This adds a Pick1 node to make the output available in features
@@ -118,7 +119,7 @@ async def test_load_atm_crix_modify_save(qtbot, flowchart, tmp_path):
     # Load the .fc file
     fc_path = "tests/graphs/ATM_crix_new.fc"
     await fc.loadFile(fc_path)
-    await asyncio.sleep(0.2)
+    await settle()
 
     # Verify loaded correctly
     nodes = fc.nodes(data="node")
@@ -131,7 +132,7 @@ async def test_load_atm_crix_modify_save(qtbot, flowchart, tmp_path):
 
     # Modify: add a new node
     fc.createNode("Projection")
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Verify modification
     nodes = fc.nodes(data="node")
@@ -235,8 +236,8 @@ async def test_fc_graph_smoke(qtbot, flowchart, start_ami, fc_file):
     # Load and apply
     await fc.loadFile(fc_file)
 
-    # Give views time to be registered
-    await asyncio.sleep(0.3)
+    # Let the handlers scheduled by loadFile finish registering the views
+    await settle()
 
     # Wait for execution
     start = time.time()
@@ -244,6 +245,15 @@ async def test_fc_graph_smoke(qtbot, flowchart, start_ami, fc_file):
         await asyncio.sleep(0.1)
         if time.time() - start > 15:
             pytest.fail(f"Timeout: {Path(fc_file).name} did not execute")
+
+    # graphVersion == featuresVersion only means one message at the new version has arrived; it may not
+    # contain every view's output yet (KB-13), so poll for the expected features too, as test_complex_graph does.
+    if expected_features:
+        await wait_until(
+            lambda: expected_features & set(comm.features.keys()),
+            timeout=15,
+            message=f"{Path(fc_file).name}: no expected feature appeared in the feature store",
+        )
 
     assert comm.graphVersion > 0, f"{Path(fc_file).name}: graph not applied"
 

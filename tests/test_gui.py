@@ -1,10 +1,10 @@
-import asyncio
 import os
 import time
 
 import amitypes as at
 import pytest
 import zmq
+from conftest import settle, wait_until
 
 import ami.client.flowchart_messages as fcMsgs
 from ami.flowchart.library.common import SourceNode
@@ -87,7 +87,7 @@ async def test_create_single_node(qtbot, flowchart):
     fc, _ = flowchart
     qtbot.addWidget(fc.widget())  # Ensure widget is created
     fc.createNode("Projection")
-    await asyncio.sleep(0.1)
+    await settle()
     assert "Projection.0" in fc.nodes(data="node")
 
 
@@ -123,7 +123,7 @@ async def test_connect_nodes(qtbot, flowchart):
     cspad_out().connectTo(roi_in())
 
     # Wait for connection to register
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: len(fc._graph.edges()) == initial_edges + 1)
 
     # Verify a new edge was created
     assert len(fc._graph.edges()) == initial_edges + 1
@@ -138,7 +138,7 @@ async def test_save_flowchart(qtbot, flowchart, tmp_path):
 
     # Create a simple graph
     fc.createNode("Projection")
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Save to file
     widget = fc.widget()
