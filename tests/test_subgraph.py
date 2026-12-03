@@ -11,9 +11,8 @@ view yet. Tests also avoid operations that trigger ZMQ messaging (like close())
 as these can cause event loop issues in the test environment.
 """
 
-import asyncio
-
 import pytest
+from conftest import settle, wait_until
 
 
 @pytest.mark.asyncio
@@ -32,13 +31,13 @@ async def test_make_subgraph_from_selection(qtbot, flowchart):
     roi_node = all_nodes[roi_nodes[-1]]
     roi_node_name = roi_node.name()
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Create subgraph from isolated Roi2D node (no boundary connections)
     subgraph_name = "test_subgraph"
     fc.makeSubgraphFromSelection(nodes=[roi_node], name=subgraph_name, description="Test subgraph")
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Verify subgraph metadata exists
     assert subgraph_name in fc._subgraphs
@@ -81,13 +80,13 @@ async def test_subgraph_metadata_structure(qtbot, flowchart):
     roi_nodes = [n for n in all_nodes.keys() if n.startswith("Roi2D.")]
     roi_node = all_nodes[roi_nodes[-1]]
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Create subgraph
     subgraph_name = "test_subgraph"
     fc.makeSubgraphFromSelection(nodes=[roi_node], name=subgraph_name, description="Test description")
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Verify subgraph metadata structure
     sg_data = fc._subgraphs[subgraph_name]
@@ -122,13 +121,13 @@ async def test_subgraph_placeholder_is_visual_only(qtbot, flowchart):
     roi_nodes = [n for n in all_nodes.keys() if n.startswith("Roi2D.")]
     roi_node = all_nodes[roi_nodes[-1]]
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Create subgraph
     subgraph_name = "test_subgraph"
     fc.makeSubgraphFromSelection(nodes=[roi_node], name=subgraph_name, description="Test")
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     sg_data = fc._subgraphs[subgraph_name]
     placeholder = sg_data["placeholder"]
@@ -159,13 +158,13 @@ async def test_subgraph_helper_nodes(qtbot, flowchart):
     roi_nodes = [n for n in all_nodes.keys() if n.startswith("Roi2D.")]
     roi_node = all_nodes[roi_nodes[-1]]
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Create subgraph
     subgraph_name = "test_subgraph"
     fc.makeSubgraphFromSelection(nodes=[roi_node], name=subgraph_name, description="Test")
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     sg_data = fc._subgraphs[subgraph_name]
     placeholder = sg_data["placeholder"]
@@ -216,7 +215,7 @@ async def test_subgraph_with_multiple_nodes(qtbot, flowchart):
     bin_in = bin_node._inputs["In"]
     proj_out().connectTo(bin_in())
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Create subgraph with all three nodes
     subgraph_name = "test_subgraph"
@@ -224,7 +223,7 @@ async def test_subgraph_with_multiple_nodes(qtbot, flowchart):
         nodes=[roi_node, proj_node, bin_node], name=subgraph_name, description="Multi-node subgraph"
     )
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # Verify subgraph contains all three nodes
     sg_data = fc._subgraphs[subgraph_name]
@@ -356,8 +355,8 @@ async def test_import_subgraph(qtbot, flowchart):
             break
     assert has_nonzero_pos
 
-    # Final sleep to drain pending coroutines
-    await asyncio.sleep(0.2)
+    # Drain pending coroutines
+    await settle()
 
 
 @pytest.mark.asyncio
@@ -419,8 +418,8 @@ async def test_import_subgraph_unique_naming(qtbot, flowchart):
     assert len(fc._subgraphs[sg_names[0]]["nodes"]) == 3
     assert len(fc._subgraphs[sg_names[1]]["nodes"]) == 3
 
-    # Final sleep to drain pending coroutines
-    await asyncio.sleep(0.2)
+    # Drain pending coroutines
+    await settle()
 
 
 # @pytest.mark.asyncio
@@ -493,7 +492,7 @@ async def test_import_subgraph_unique_naming(qtbot, flowchart):
 #     for name in original_node_names:
 #         assert name in current_nodes
 
-#     # Final sleep to drain pending coroutines (longer for restoreState async operations)
+#     # Drain pending coroutines (longer for restoreState async operations)
 #     await asyncio.sleep(0.5)
 
 
@@ -519,7 +518,7 @@ async def test_export_import_roundtrip(qtbot, flowchart):
     proj_in = proj_node._inputs["In"]
     roi_out().connectTo(proj_in())
 
-    await asyncio.sleep(0.1)
+    await settle()
 
     # 3. Create subgraph
     fc.makeSubgraphFromSelection(nodes=[roi_node, proj_node], name="roundtrip_sg", description="Roundtrip test")
@@ -564,8 +563,8 @@ async def test_export_import_roundtrip(qtbot, flowchart):
     imported_sg_data = fc._subgraphs[imported_sg_names[0]]
     assert len(imported_sg_data["nodes"]) == 2
 
-    # Final sleep to drain pending coroutines (longer for import async operations)
-    await asyncio.sleep(0.5)
+    # Drain pending coroutines (import async operations)
+    await settle()
 
 
 @pytest.mark.asyncio
@@ -590,9 +589,8 @@ async def test_clear_clears_library(qtbot, flowchart):
     # 3. Call clear
     await fc.clear()
 
-    # Need to wait for Qt event processing after clear
-    qtbot.wait(100)
-    await asyncio.sleep(0.1)
+    # Wait for the async clear operations to finish
+    await wait_until(lambda: not fc.subgraph_library.getNames() and not fc._subgraphs)
 
     # 4. Verify library is empty
     assert len(fc.subgraph_library.getNames()) == 0
@@ -600,8 +598,8 @@ async def test_clear_clears_library(qtbot, flowchart):
     # 5. Verify fc._subgraphs is empty
     assert len(fc._subgraphs) == 0
 
-    # Final sleep to drain pending coroutines (longer for clear async operations)
-    await asyncio.sleep(0.5)
+    # Drain pending coroutines (clear async operations)
+    await settle()
 
 
 @pytest.mark.asyncio
@@ -650,5 +648,5 @@ async def test_add_node_to_subgraph_updates_tracking(qtbot, flowchart):
     # 11. Switch back
     fc.viewManager().displayView(name="root")
 
-    # Final sleep to drain pending coroutines
-    await asyncio.sleep(0.2)
+    # Drain pending coroutines
+    await settle()

@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest  # noqa: E402
 from amitypes import Array2d  # noqa: E402
+from conftest import settle, wait_until
 
 from ami.client import flowchart_messages as fcMsgs  # noqa: E402
 from ami.client.flowchart import MessageBroker, NodeProcess  # noqa: E402
@@ -210,7 +211,7 @@ async def test_connect_nodes(amicli):
     amicli.create_node("Roi2D")
 
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: amicli.graph.has_edge("cspad", "Roi2D.0"))
 
     assert amicli.graph.has_edge("cspad", "Roi2D.0")
 
@@ -231,12 +232,12 @@ async def test_disconnect_nodes(amicli):
     amicli.ensure_source("cspad")
     amicli.create_node("Roi2D")
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: amicli.graph.has_edge("cspad", "Roi2D.0"))
 
     assert amicli.graph.has_edge("cspad", "Roi2D.0")
 
     amicli.disconnect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: not amicli.graph.has_edge("cspad", "Roi2D.0"))
 
     assert not amicli.graph.has_edge("cspad", "Roi2D.0")
 
@@ -256,7 +257,7 @@ async def test_disconnect_nodes_stale_terminal_logs_warning_not_error(amicli, ca
     amicli.create_node("Calculator")
 
     amicli.connect_nodes("Calculator.0", "Out", "PythonEditor.0", "fbase")
-    await asyncio.sleep(0.1)
+    await wait_until(lambda: amicli.graph.has_edge("Calculator.0", "PythonEditor.0"))
 
     amicli.remove_terminal("PythonEditor.0", "fbase")
 
@@ -379,7 +380,7 @@ async def test_set_terminal_optional(amicli):
     amicli.ensure_source("cspad")
     amicli.create_node("Roi2D")
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     term = amicli.graph.nodes["Roi2D.0"]["node"].terminals["In"]
     assert term.optional() is False
@@ -443,7 +444,7 @@ async def test_get_graph_state(amicli):
     amicli.ensure_source("cspad")
     amicli.create_node("Roi2D")
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     state = amicli.get_graph_state()
     assert "nodes" in state
@@ -817,7 +818,7 @@ async def test_validate_graph_ok(amicli):
     amicli.ensure_source("cspad")
     amicli.create_node("Roi2D")
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     issues = amicli.validate_graph()
     assert issues == []
@@ -856,7 +857,7 @@ async def test_save_load_graph(amicli, tmp_path):
     amicli.ensure_source("cspad")
     amicli.create_node("Roi2D")
     amicli.connect_nodes("cspad", "Out", "Roi2D.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     filepath = str(tmp_path / "test_graph.fc")
     amicli.save_graph(filepath)
@@ -1211,7 +1212,7 @@ async def test_set_calculator_expression(amicli):
     amicli.ensure_source("cspad")
     node = amicli.create_node("Calculator")
     amicli.connect_nodes("cspad", "Out", "Calculator.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     result = amicli.set_calculator_expression("Calculator.0", "cspad.Out * 2")
     assert result["node"] == "Calculator.0"
@@ -1232,7 +1233,7 @@ async def test_set_calculator_expression_creates_widget_before_window_opens(amic
     amicli.ensure_source("cspad")
     node = amicli.create_node("Calculator")
     amicli.connect_nodes("cspad", "Out", "Calculator.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
     assert node.widget is None
 
     amicli.set_calculator_expression("Calculator.0", "cspad.Out * 2")
@@ -1249,7 +1250,7 @@ async def test_set_calculator_expression_reaches_open_window(amicli, monkeypatch
     amicli.ensure_source("cspad")
     amicli.create_node("Calculator")
     amicli.connect_nodes("cspad", "Out", "Calculator.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     sent = []
     monkeypatch.setattr(amicli, "_send_to_node_window", lambda node, msg: sent.append((node.name(), msg)))
@@ -1269,7 +1270,7 @@ async def test_set_filter_conditions(amicli):
     amicli.ensure_source("cspad")
     node = amicli.create_node("Filter")
     amicli.connect_nodes("cspad", "Out", "Filter.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     conditions = {
         "If": {"condition": "cspad == 1", "Filter.0.Out": "cspad"},
@@ -1296,7 +1297,7 @@ async def test_set_filter_conditions_creates_widget_before_window_opens(amicli):
     amicli.ensure_source("cspad")
     node = amicli.create_node("Filter")
     amicli.connect_nodes("cspad", "Out", "Filter.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
     assert node.widget is None
 
     conditions = {
@@ -1320,7 +1321,7 @@ async def test_set_filter_conditions_reaches_open_window(amicli, monkeypatch):
     amicli.ensure_source("cspad")
     amicli.create_node("Filter")
     amicli.connect_nodes("cspad", "Out", "Filter.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     sent = []
     monkeypatch.setattr(amicli, "_send_to_node_window", lambda node, msg: sent.append((node.name(), msg)))
@@ -1347,7 +1348,7 @@ async def test_set_filter_conditions_removes_stale_else(amicli):
     amicli.ensure_source("cspad")
     node = amicli.create_node("Filter")
     amicli.connect_nodes("cspad", "Out", "Filter.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
 
     amicli.set_filter_conditions(
         "Filter.0",
@@ -1384,7 +1385,7 @@ async def test_set_filter_conditions_save_load_round_trip(amicli, tmp_path):
     amicli.ensure_source("cspad")
     node = amicli.create_node("Filter")
     amicli.connect_nodes("cspad", "Out", "Filter.0", "In")
-    await asyncio.sleep(0.1)
+    await settle()
     assert node.widget is None  # never opened, same as the original incident
 
     conditions = {
@@ -1603,7 +1604,7 @@ async def test_open_view_errors(amicli):
 
     amicli.create_node("WaveformViewer")
     amicli.connect_nodes("Calculator.0", "Out", "WaveformViewer.0", "In")
-    await asyncio.sleep(0.1)  # graph edge is added by an async Qt slot (nodeTermConnected)
+    await settle()  # graph edge is added by an async Qt slot (nodeTermConnected)
     # Calculator.0 is freshly created (changed=True by default) and never applied
     with pytest.raises(RuntimeError, match="apply_graph"):
         amicli.open_view("WaveformViewer.0")
@@ -1634,7 +1635,7 @@ async def test_open_view_accepts_buffered_nodes(amicli):
 
     amicli.create_node("Calculator")
     amicli.connect_nodes("Calculator.0", "Out", "ScalarPlot.0", "Y")
-    await asyncio.sleep(0.1)  # graph edge is added by an async Qt slot (nodeTermConnected)
+    await settle()  # graph edge is added by an async Qt slot (nodeTermConnected)
     # Same pending-changes check as a viewable node: both nodes are freshly created, never applied
     # (ScalarPlot.0 has its own to_operation, buffering outputs, so it counts too, not just Calculator.0).
     with pytest.raises(RuntimeError, match="apply_graph"):

@@ -653,3 +653,36 @@ async def flowchart(request, ami_backend, broker, dmypy):
 
     # Close the flowchart after the test completes
     fc.close()
+
+
+async def wait_until(condition, timeout=5.0, interval=0.01, message=None):
+    """Poll ``condition()`` until it is truthy, yielding to the event loop between polls.
+
+    Replaces fixed ``await asyncio.sleep(...)`` calls that wait for an ``@asyncSlot`` handler of the Flowchart
+    (``nodeTermConnected``, ...) to update the graph.  Fails the test if the condition does not become true
+    within ``timeout`` seconds.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not condition():
+        if loop.time() >= deadline:
+            pytest.fail(message or f"Timed out after {timeout}s waiting for {condition!r}")
+        await asyncio.sleep(interval)
+
+
+async def settle(timeout=5.0, interval=0.01):
+    """Yield to the event loop until no other asyncio task is pending, for at most ``timeout`` seconds.
+
+    For tests that only need the coroutines scheduled by earlier calls (``@asyncSlot`` handlers, ``ensure_future``)
+    to finish.  The flowchart fixture keeps no long-lived task on the test's loop (the broker runs on its own
+    loop in another thread), so the set normally drains within a few iterations.  A task that never finishes
+    cannot hang the test: this returns after ``timeout`` and the assertions that follow decide the outcome.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    await asyncio.sleep(0)  # let tasks that were just scheduled start, so they show up in all_tasks()
+    current = asyncio.current_task()
+    while loop.time() < deadline:
+        if not any(t is not current and not t.done() for t in asyncio.all_tasks()):
+            return
+        await asyncio.sleep(interval)
