@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import itertools
 import json
 import os
@@ -408,6 +409,33 @@ def start_ami(request, workerjson, ami_backend, ipc_dir):
         pytest.fail(f"Unknown data source: {data_source}")
 
 
+def pytest_configure(config):
+    """Python's cyclic garbage collector only runs where the fixtures below call it, never by itself.
+
+    PySide6 can crash (segfault or abort) when the collector frees the garbage of closed nodes while a
+    QGraphicsObject is being constructed; test_amicli.py::test_describe_class_matches_real_instantiation, which
+    builds and closes about 90 nodes in a loop, hits it whenever a collection happens to start inside one of
+    those constructors.  Which earlier test makes that happen only depends on how many objects were allocated
+    before (the collector runs on allocation counts), so it came and went with unrelated changes to the tests.
+    See KB-16 in .opencode/plans/gui-core-extraction/research/known-bugs.md.
+    """
+    gc.disable()
+
+
+@pytest.fixture(autouse=True)
+def _collect_garbage_after_each_test():
+    yield
+    # With the collector off, everything the test allocated is still young, so this frees all of its garbage
+    # at little cost (a full collection takes about 0.3 s here because of the large heap: psana, scipy, ...).
+    gc.collect(1)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _collect_all_garbage_after_each_module():
+    yield
+    gc.collect()
+
+
 class QEventLoopPolicy(asyncio.DefaultEventLoopPolicy):
     """Custom event loop policy that creates QEventLoop instances."""
 
@@ -530,8 +558,9 @@ def broker(ami_backend):
 
         # Schedule the cancellation and wait for it to complete
         # This properly awaits all tasks instead of guessing with sleep()
-        future = asyncio.run_coroutine_threadsafe(cancel_all_tasks(), broker_loop)
-        future.result(timeout=2)  # Wait up to 2 seconds for graceful shutdown
+        # (cancelling mb.run() ends run_until_complete and stops the loop, so this future usually never
+        # resolves: wait for the thread, which ends as soon as the loop stops, not for the future)
+        asyncio.run_coroutine_threadsafe(cancel_all_tasks(), broker_loop)
 
         # Wait for the thread to finish (with timeout)
         broker_thread.join(timeout=2)
