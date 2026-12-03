@@ -2328,7 +2328,7 @@ def test_plot_widget_set_trace_style(qapp):
     trace = cfg["traces"]["b vs a"]  # still keyed by data name after relabeling
     assert trace["label"] == "Laser Off"
     assert trace["style"]["Point"]["Brush"] == (255, 0, 0, 255)
-    assert trace["style"]["Point"]["symbol"] == "p"  # untouched field in the same group kept
+    assert trace["style"]["Point"]["symbol"] == "o"  # untouched field in the same group kept (default symbol)
 
     # looking it up again by data name (not the new label "Laser Off") still works
     cfg = widget.handle_widget_request("set_trace", {"trace": "b vs a", "label": "Laser Off (renamed)"})

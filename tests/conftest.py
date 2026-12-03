@@ -436,6 +436,22 @@ def _collect_all_garbage_after_each_module():
     gc.collect()
 
 
+@pytest.fixture(autouse=True)
+def _no_user_stylesheet():
+    """Run every test with an empty stylesheet, whatever ~/.config/ami/stylesheet.json says.
+
+    Editors.STYLE is loaded at import and shared by name across several modules, so it is emptied
+    in place and restored afterwards rather than rebound.
+    """
+    from ami.flowchart.library.Editors import STYLE
+
+    saved = dict(STYLE)
+    STYLE.clear()
+    yield
+    STYLE.clear()
+    STYLE.update(saved)
+
+
 class QEventLoopPolicy(asyncio.DefaultEventLoopPolicy):
     """Custom event loop policy that creates QEventLoop instances."""
 
