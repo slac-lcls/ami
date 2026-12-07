@@ -144,9 +144,7 @@ class Binning2D(CtrlNode):
         map_outputs = [self.name() + "_xbins", self.name() + "_ybins", self.name() + "_counts"]
         accum_outputs = [
             self.name() + "_count",
-            self.name() + "_accum_xbins",
-            self.name() + "_accum_ybins",
-            self.name() + "_accum_counts",
+            self.name() + "_accum_bins_counts",
         ]
 
         nxbins = self.values["x bins"]
