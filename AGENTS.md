@@ -518,9 +518,9 @@ Create a feature subdirectory when ANY of these conditions are met:
 4. **Long-term effort** - Feature will have ongoing work over multiple sessions
 
 **Examples:**
-- ✅ `ai-graph-builder/` - 4+ plans, complex feature, multiple phases
-- ✅ `worker-json-generation/` - Multiple iterations, research + active plans
-- ❌ `gui-test-refactoring.md` - Single plan, no subdirectory needed
+- ✅ `gui-core-extraction/` - 15 plans, complex feature, multiple phases, research ledger
+- ✅ `test-reliability/` - Small, but one active follow-up plan plus one completed plan
+- ❌ `black-formatting-setup.md` - Single plan, no subdirectory needed
 
 ### Naming Conventions
 
@@ -656,40 +656,38 @@ Update main plans `README.md` to reference the archive location.
 
 ### Examples
 
-#### Example 1: AI Graph Builder (Complex Feature)
+#### Example 1: GUI Core Extraction (Complex Feature)
 ```
-.opencode/plans/ai-graph-builder/
-├── README.md                                    # "Natural language graph building interface"
-├── 00-PRIORITY-ORDER.md                        # "Start with 01-api-mismatch (BLOCKING)"
+.opencode/plans/gui-core-extraction/
+├── README.md                                    # Status, architecture, execution order
+├── 00-PRIORITY-ORDER.md                        # Execution strategy and dependencies
 ├── active/
-│   ├── 01-api-mismatch-analysis.md            # MUST FIX FIRST - no API methods
-│   ├── 02-fix-chat-widget-issues.md           # Fix UX after API works
-│   ├── 03-update-skill-for-chat-mode.md       # Remove dead code
-│   └── 04-add-code-toggle.md                  # Polish
-├── completed/
-│   ├── show-agent-text-plan.md                # Implemented in Phase 4
-│   └── create-node-with-labels.md             # Label feature added
+│   ├── 01-small-confirmed-bug-fixes.md        # Small, independent fixes first
+│   ├── 02-test-safety-net.md                  # Precondition for the refactor plans
+│   ├── ...                                    # 03-14: refactors and consolidation
+│   └── 15-core-builds-views-and-exports.md    # Added last, run after 11
+├── completed/                                  # Empty until a plan is finished
 └── research/
-    ├── qtconsole-failure-analysis.md          # Why QtConsole approach failed
-    ├── performance-timing-guide.md            # OpenCode server warmup analysis
-    └── rest-api-vs-subprocess-analysis.md     # Architecture decision doc
+    ├── amicli-gui-duplication-audit.md        # Evidence behind the plans
+    ├── amicli-test-suite-audit.md             # Per-test keep/merge/delete table
+    └── known-bugs.md                          # Bug ledger (open and fixed)
 ```
 
-#### Example 2: Worker JSON Generation (Simple Feature)
+#### Example 2: Test Reliability (Small Feature)
 ```
-.opencode/plans/worker-json-generation/
+.opencode/plans/test-reliability/
 ├── README.md
 ├── 00-PRIORITY-ORDER.md
 ├── active/
-│   └── 01-reimplement-worker-json.md
+│   └── 01-follow-ups.md                       # PR, empty-HOME run, pytest-timeout
 └── completed/
-    └── auto-generate-worker-json-plan.md      # Original implementation
+    └── test-only-reliability-fixes.md         # Done, committed on a branch
 ```
 
 #### Example 3: Single Plan (No Directory)
 ```
 .opencode/plans/
-└── gui-test-refactoring.md                     # Standalone plan
+└── black-formatting-setup.md                   # Standalone plan
 ```
 
 ### Plan Content Standards
@@ -723,16 +721,16 @@ Example:
 ## Active Plans
 
 ### Standalone Plans
-- `gui-test-refactoring.md` - ✅ COMPLETED - 2.6x performance improvement
+- `black-formatting-setup.md` - ✅ IMPLEMENTED - pre-commit black/isort
 
 ### Feature Development
-- **AI Graph Builder** (`ai-graph-builder/`) - 🚧 IN PROGRESS - Natural language graph interface
-  - Status: BLOCKED - Missing API implementation
-  - Start: `ai-graph-builder/active/01-api-mismatch-analysis.md`
+- **GUI Core Extraction** (`gui-core-extraction/`) - ⏸️ PAUSED - One command layer for the GUI, AmiCli/MCP and PvCtrlServer
+  - Status: Base undecided (master with async editor, or stacked on `editor-remove-asyncio`)
+  - Start: `gui-core-extraction/README.md`
 
-- **Worker JSON Generation** (`worker-json-generation/`) - 🔄 NEEDS WORK - Auto-generate configs
-  - Status: Needs reimplementation
-  - Start: `worker-json-generation/active/01-reimplement-worker-json.md`
+- **Test Reliability** (`test-reliability/`) - 🚧 FOLLOW-UPS OPEN - Test-only reliability fixes
+  - Status: Fixes committed on a branch, follow-ups remain
+  - Start: `test-reliability/active/01-follow-ups.md`
 ```
 
 ### Why This Structure?
