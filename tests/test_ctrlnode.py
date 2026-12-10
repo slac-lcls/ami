@@ -4,7 +4,7 @@ from qtpy import QtCore
 import ami.graph_nodes as gn
 from ami.flowchart.library.Accumulators import PickN
 from ami.flowchart.library.Display import ScalarPlot, ScatterPlot
-from ami.flowchart.library.Numpy import Binning, Projection
+from ami.flowchart.library.Numpy import Binning, Binning2D, Projection
 
 
 def test_projection(qtbot):
@@ -80,6 +80,27 @@ def test_binning(qtbot):
     assert len(op) == 3
     assert type(op[0]) is gn.Map
     assert type(op[1]) is gn.Accumulator
+
+
+def test_binning2d(qtbot):
+
+    node = Binning2D("binning2d")
+    widget = node.ctrlWidget()
+    # widget.show()
+    qtbot.addWidget(widget)
+
+    op = node.to_operation(inputs={"X": "X", "Y": "Y"}, outputs=["xbins", "ybins", "counts"])
+    assert len(op) == 3
+    assert type(op[0]) is gn.Map
+    assert type(op[1]) is gn.Accumulator
+
+    # scalar inputs of any numeric type (e.g. int sources) and arrays must all bin
+    for x, y, total in [(np.int64(7), np.int64(5), 1), (7.5, 5.5, 1), (np.array([2.0, 3.0]), np.array([4.0, 5.0]), 2)]:
+        xbins, ybins, counts = op[0].func(x, y)
+        assert xbins.shape == (11,)
+        assert ybins.shape == (11,)
+        assert counts.shape == (10, 10)
+        assert counts.sum() == total
 
 
 def test_scatterplot(qtbot):

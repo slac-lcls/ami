@@ -130,23 +130,12 @@ class Binning2D(CtrlNode):
                 "Counts": {"io": "out", "ttype": Array2d},
             },
         )
-        self.x_type = None
-        self.y_type = None
-        self.sigTerminalConnected.connect(self.setType)
-
-    def setType(self, localTerm, remoteTerm):
-        if remoteTerm.isOutput() and localTerm.name() == "X":
-            self.x_type = remoteTerm.type()
-        elif remoteTerm.isOutput() and localTerm.name() == "Y":
-            self.y_type = remoteTerm.type()
 
     def to_operation(self, inputs, outputs, **kwargs):
         map_outputs = [self.name() + "_xbins", self.name() + "_ybins", self.name() + "_counts"]
         accum_outputs = [
             self.name() + "_count",
-            self.name() + "_accum_xbins",
-            self.name() + "_accum_ybins",
-            self.name() + "_accum_counts",
+            self.name() + "_accum_bins_counts",
         ]
 
         nxbins = self.values["x bins"]
@@ -157,21 +146,16 @@ class Binning2D(CtrlNode):
         ymax = self.values["range y max"]
         density = self.values["density"]
 
-        if self.x_type == float and self.y_type == float:
-
-            def bin(x, y):
-                counts, xbins, ybins = np.histogram2d(
-                    [x], [y], bins=[nxbins, nybins], range=[[xmin, xmax], [ymin, ymax]], density=density
-                )
-                return xbins, ybins, counts
-
-        else:
-
-            def bin(x, y):
-                counts, xbins, ybins = np.histogram2d(
-                    x, y, bins=[nxbins, nybins], range=[[xmin, xmax], [ymin, ymax]], density=density
-                )
-                return xbins, ybins, counts
+        def bin(x, y):
+            # histogram2d needs sequences, so promote scalar (int or float) inputs
+            counts, xbins, ybins = np.histogram2d(
+                np.atleast_1d(x),
+                np.atleast_1d(y),
+                bins=[nxbins, nybins],
+                range=[[xmin, xmax], [ymin, ymax]],
+                density=density,
+            )
+            return xbins, ybins, counts
 
         def reduction(res, *rest, **kwargs):
             res[0] = rest[0]  # xbins
