@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import itertools
 import json
 import os
@@ -408,6 +409,49 @@ def start_ami(request, workerjson, ami_backend, ipc_dir):
         pytest.fail(f"Unknown data source: {data_source}")
 
 
+def pytest_configure(config):
+    """Python's cyclic garbage collector only runs where the fixtures below call it, never by itself.
+
+    PySide6 can crash (segfault or abort) when the collector frees the garbage of closed nodes while a
+    QGraphicsObject is being constructed; test_amicli.py::test_describe_class_matches_real_instantiation, which
+    builds and closes about 90 nodes in a loop, hits it whenever a collection happens to start inside one of
+    those constructors.  Which earlier test makes that happen only depends on how many objects were allocated
+    before (the collector runs on allocation counts), so it came and went with unrelated changes to the tests.
+    See KB-16 in .opencode/plans/gui-core-extraction/research/known-bugs.md.
+    """
+    gc.disable()
+
+
+@pytest.fixture(autouse=True)
+def _collect_garbage_after_each_test():
+    yield
+    # With the collector off, everything the test allocated is still young, so this frees all of its garbage
+    # at little cost (a full collection takes about 0.3 s here because of the large heap: psana, scipy, ...).
+    gc.collect(1)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _collect_all_garbage_after_each_module():
+    yield
+    gc.collect()
+
+
+@pytest.fixture(autouse=True)
+def _no_user_stylesheet():
+    """Run every test with an empty stylesheet, whatever ~/.config/ami/stylesheet.json says.
+
+    Editors.STYLE is loaded at import and shared by name across several modules, so it is emptied
+    in place and restored afterwards rather than rebound.
+    """
+    from ami.flowchart.library.Editors import STYLE
+
+    saved = dict(STYLE)
+    STYLE.clear()
+    yield
+    STYLE.clear()
+    STYLE.update(saved)
+
+
 class QEventLoopPolicy(asyncio.DefaultEventLoopPolicy):
     """Custom event loop policy that creates QEventLoop instances."""
 
@@ -530,8 +574,9 @@ def broker(ami_backend):
 
         # Schedule the cancellation and wait for it to complete
         # This properly awaits all tasks instead of guessing with sleep()
-        future = asyncio.run_coroutine_threadsafe(cancel_all_tasks(), broker_loop)
-        future.result(timeout=2)  # Wait up to 2 seconds for graceful shutdown
+        # (cancelling mb.run() ends run_until_complete and stops the loop, so this future usually never
+        # resolves: wait for the thread, which ends as soon as the loop stops, not for the future)
+        asyncio.run_coroutine_threadsafe(cancel_all_tasks(), broker_loop)
 
         # Wait for the thread to finish (with timeout)
         broker_thread.join(timeout=2)
@@ -624,3 +669,36 @@ async def flowchart(request, ami_backend, broker, dmypy):
 
     # Close the flowchart after the test completes
     fc.close()
+
+
+async def wait_until(condition, timeout=5.0, interval=0.01, message=None):
+    """Poll ``condition()`` until it is truthy, yielding to the event loop between polls.
+
+    Replaces fixed ``await asyncio.sleep(...)`` calls that wait for an ``@asyncSlot`` handler of the Flowchart
+    (``nodeTermConnected``, ...) to update the graph.  Fails the test if the condition does not become true
+    within ``timeout`` seconds.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not condition():
+        if loop.time() >= deadline:
+            pytest.fail(message or f"Timed out after {timeout}s waiting for {condition!r}")
+        await asyncio.sleep(interval)
+
+
+async def settle(timeout=5.0, interval=0.01):
+    """Yield to the event loop until no other asyncio task is pending, for at most ``timeout`` seconds.
+
+    For tests that only need the coroutines scheduled by earlier calls (``@asyncSlot`` handlers, ``ensure_future``)
+    to finish.  The flowchart fixture keeps no long-lived task on the test's loop (the broker runs on its own
+    loop in another thread), so the set normally drains within a few iterations.  A task that never finishes
+    cannot hang the test: this returns after ``timeout`` and the assertions that follow decide the outcome.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    await asyncio.sleep(0)  # let tasks that were just scheduled start, so they show up in all_tasks()
+    current = asyncio.current_task()
+    while loop.time() < deadline:
+        if not any(t is not current and not t.done() for t in asyncio.all_tasks()):
+            return
+        await asyncio.sleep(interval)
