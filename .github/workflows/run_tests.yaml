@@ -45,21 +45,24 @@ jobs:
           channels: lcls-ii, conda-forge
           environment-file: .psana_20260904.txt
 
-      - name: Clone and build psana (lcls2 features/splitenvs)
+      - name: Clone and build psana (lcls2 master)
         run: |
-          # features/splitenvs separates ami's analysis-only env (this workflow's
-          # .psana_20260904.txt, matching the S3DF psana_20260904 env) from the
-          # DAQ build, and build_psana.sh builds just xtcdata/psalg/psana with
-          # Meson, writing an install_psana/activate.sh -- instead of
-          # build_all.sh's full ENV_TYPE=legacy DAQ+analysis build on master.
+          # Mirrors lcls2's own .github/workflows/run_psana_tests.yaml build:
+          # build_all.sh requires ENV_TYPE to be set (normally done by
+          # sourcing setup_env.sh, which is S3DF-specific). "legacy" is the
+          # value setup_env.sh itself sets. Deliberately NOT passing -d:
+          # in build_all.sh, -d turns the DAQ build ON, and ami only needs
+          # the analysis stack (xtcdata/psalg/psana, plus xtcwriter which
+          # tests/conftest.py uses).
           #
-          # Tracks the branch head rather than a pinned commit: a splitenvs
-          # push can break this workflow, but that's accepted in exchange for
-          # not needing to bump a SHA by hand. Revisit if that proves too
-          # disruptive.
-          git clone --depth 1 -b features/splitenvs https://github.com/slac-lcls/lcls2.git
+          # Tracks the master head rather than a pinned commit: an lcls2 push
+          # can break this workflow, but that's accepted in exchange for not
+          # needing to bump a SHA by hand. lcls2's own psana tests are not run
+          # here; only ami's tests are.
+          git clone --depth 1 https://github.com/slac-lcls/lcls2.git
           cd lcls2
-          ./build_psana.sh -j 4
+          export ENV_TYPE=legacy
+          ./build_all.sh
 
       - name: Build AMI
         run: |
@@ -77,7 +80,13 @@ jobs:
 
       - name: Test AMI
         run: |
-          source lcls2/install_psana/activate.sh
+          # build_all.sh installs into lcls2/install and writes no activate.sh,
+          # so set the paths the same way lcls2's run_psana_tests.yaml does.
+          # LD_LIBRARY_PATH is a precaution for ami's psana subprocesses.
+          export PATH=$(pwd)/lcls2/install/bin:${PATH}
+          pyver=$(python -V 2>&1 | grep -oP '\d+\.\d+' | head -1)
+          export PYTHONPATH=$(pwd)/lcls2/install/lib/python${pyver}/site-packages:${PYTHONPATH}
+          export LD_LIBRARY_PATH=$(pwd)/lcls2/install/lib:${LD_LIBRARY_PATH}
           export PYTEST_QT_API=pyside6
           export QT_API=pyside6
           xvfb-run pytest -v
